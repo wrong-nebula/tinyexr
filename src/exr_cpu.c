@@ -96,7 +96,7 @@ uint32_t exr_cpu_caps(void) {
     if (g_caps_force < 0) return real;
     if (g_caps_force == 0) return 0; /* scalar */
     {
-        uint32_t c = real & (EXR_SIMD_SSE2 | EXR_SIMD_SSE41);
+        uint32_t c = real & (EXR_SIMD_SSE2 | EXR_SIMD_SSE41 | EXR_SIMD_NEON);
         if (g_caps_force >= 2) c |= real & (EXR_SIMD_AVX2 | CAP_F16C);
         return c;
     }
@@ -107,8 +107,9 @@ void exr_cpu_caps_force(int level) { g_caps_force = level; }
 /* The dispatch table (scalar by default; init upgrades it). */
 exr_simd_vtbl exr_simd = {
     exr_half_to_float_scalar, exr_float_to_half_scalar,
-    exr_interleave_scalar, exr_predictor_decode_scalar,
-    exr_predictor_encode_scalar, exr_u8_to_f32_scalar,
+    exr_interleave_scalar, exr_interleave_encode_scalar,
+    exr_predictor_decode_scalar, exr_predictor_encode_scalar,
+    exr_adler32_scalar, exr_u8_to_f32_scalar,
     exr_u16_to_f32_scalar, exr_f32_to_u8_scalar,
     exr_f32_to_u16_scalar, exr_axpy_scalar, exr_mat3_scalar
 };
@@ -169,8 +170,10 @@ void exr_simd_init(void) {
     exr_simd.half_to_float = exr_half_to_float_scalar;
     exr_simd.float_to_half = exr_float_to_half_scalar;
     exr_simd.interleave = exr_interleave_scalar;
+    exr_simd.interleave_encode = exr_interleave_encode_scalar;
     exr_simd.predictor_decode = exr_predictor_decode_scalar;
     exr_simd.predictor_encode = exr_predictor_encode_scalar;
+    exr_simd.adler32 = exr_adler32_scalar;
     util_set_scalar();
 
 #if defined(EXR_X86)
@@ -190,8 +193,10 @@ void exr_simd_init(void) {
     exr_simd.half_to_float = exr_half_to_float_neon;
     exr_simd.float_to_half = exr_float_to_half_neon;
     exr_simd.interleave = exr_interleave_neon;
+    exr_simd.interleave_encode = exr_interleave_encode_neon;
     exr_simd.predictor_decode = exr_predictor_decode_neon;
     exr_simd.predictor_encode = exr_predictor_encode_neon;
+    exr_simd.adler32 = exr_adler32_neon;
     util_set_simd(1);
 #endif
     exr_once_finish(&state);
@@ -201,8 +206,10 @@ void exr_simd_force(int level) {
     exr_simd.half_to_float = exr_half_to_float_scalar;
     exr_simd.float_to_half = exr_float_to_half_scalar;
     exr_simd.interleave = exr_interleave_scalar;
+    exr_simd.interleave_encode = exr_interleave_encode_scalar;
     exr_simd.predictor_decode = exr_predictor_decode_scalar;
     exr_simd.predictor_encode = exr_predictor_encode_scalar;
+    exr_simd.adler32 = exr_adler32_scalar;
     util_set_scalar();
     util_set_simd(level);
 #if defined(EXR_X86)
@@ -225,8 +232,10 @@ void exr_simd_force(int level) {
         exr_simd.half_to_float = exr_half_to_float_neon;
         exr_simd.float_to_half = exr_float_to_half_neon;
         exr_simd.interleave = exr_interleave_neon;
+        exr_simd.interleave_encode = exr_interleave_encode_neon;
         exr_simd.predictor_decode = exr_predictor_decode_neon;
         exr_simd.predictor_encode = exr_predictor_encode_neon;
+        exr_simd.adler32 = exr_adler32_neon;
     }
 #else
     (void)level;

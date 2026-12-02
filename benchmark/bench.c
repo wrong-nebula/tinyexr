@@ -302,8 +302,8 @@ static void bench_kernels(void) {
         }
     }
 
-#if defined(EXR_X86)
-    printf("  fpnge Huffman lookup (PSHUFB):\n");
+#if defined(EXR_X86) || defined(EXR_NEON)
+    printf("  fpnge Huffman lookup:\n");
     {
         const exr_allocator *al = exr_default_allocator();
         uint64_t freqs[286];
@@ -319,13 +319,17 @@ static void bench_kernels(void) {
             int ok;
         } v[] = {
             {"scalar", exr_fpnge_lookup_scalar, 1},
+#if defined(EXR_X86)
             {"sse4.1", exr_fpnge_lookup_sse41, (caps & EXR_SIMD_SSE41) != 0},
             {"avx2", exr_fpnge_lookup_avx2, (caps & EXR_SIMD_AVX2) != 0},
+#elif defined(EXR_NEON)
+            {"neon", exr_fpnge_lookup_neon, 1},
+#endif
         };
         memset(freqs, 0, sizeof(freqs));
         for (i = 0; i < N; ++i) freqs[src[i]]++;
         if (nbo && blo && bho && exr_fpnge_build_table(al, freqs, &tbl)) {
-            for (k = 0; k < 3; ++k) {
+            for (k = 0; k < sizeof(v) / sizeof(v[0]); ++k) {
                 double t0, gbs;
                 long n2 = 0;
                 if (!v[k].ok) { printf("    %-7s   (unavailable)\n", v[k].n); continue; }
@@ -384,7 +388,9 @@ static void bench_deflate(const char *path) {
             {"fpng LZ77 (scalar)", 0},
             {"fpnge PSHUFB-huff scalar", 1},
 #if defined(EXR_X86)
-            {"fpnge PSHUFB-huff sse4.1", 2}, /* PSHUFB lookup is x86-only */
+            {"fpnge PSHUFB-huff sse4.1", 2},
+#elif defined(EXR_NEON)
+            {"fpnge TBL-huff neon", 2},
 #endif
         };
         size_t k;

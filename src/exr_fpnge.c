@@ -306,16 +306,18 @@ exr_result exr_fpnge_deflate(const exr_allocator *a, const uint8_t *src,
     fbw_put(&w, 2, 2); /* BTYPE = dynamic */
     write_huffman_header(&w, &t);
 
-    simd = 0; /* 0 scalar, 1 sse4.1, 2 avx2 */
+    simd = 0; /* 0 scalar, 1 sse4.1/neon, 2 avx2 */
 #if defined(EXR_X86)
     if (use_simd) {
         uint32_t caps = exr_cpu_caps();
         if (caps & EXR_SIMD_AVX2) simd = 2;
         else if (caps & EXR_SIMD_SSE41) simd = 1;
     }
+#elif defined(EXR_NEON)
+    if (use_simd) simd = 1;
 #else
     (void)use_simd;
-    (void)simd; /* non-x86: the scalar path is taken unconditionally below */
+    (void)simd; /* other targets: the scalar path is taken unconditionally below */
 #endif
 
     for (off = 0; off < n; off += CH) {
@@ -328,6 +330,14 @@ exr_result exr_fpnge_deflate(const exr_allocator *a, const uint8_t *src,
         if (simd == 2) np = exr_fpnge_pack16_avx2(nb, blo, bhi, c, combined, cnb);
         else if (simd == 1) np = exr_fpnge_pack16_sse41(nb, blo, bhi, c, combined, cnb);
         else np = exr_fpnge_pack16_scalar(nb, blo, bhi, c, combined, cnb);
+#elif defined(EXR_NEON)
+        if (simd) {
+            exr_fpnge_lookup_neon(&t, src + off, c, nb, blo, bhi);
+            np = exr_fpnge_pack16_neon(nb, blo, bhi, c, combined, cnb);
+        } else {
+            exr_fpnge_lookup_scalar(&t, src + off, c, nb, blo, bhi);
+            np = exr_fpnge_pack16_scalar(nb, blo, bhi, c, combined, cnb);
+        }
 #else
         exr_fpnge_lookup_scalar(&t, src + off, c, nb, blo, bhi);
         np = exr_fpnge_pack16_scalar(nb, blo, bhi, c, combined, cnb);

@@ -197,8 +197,10 @@ typedef struct {
     void (*half_to_float)(const uint16_t *src, float *dst, size_t count);
     void (*float_to_half)(const float *src, uint16_t *dst, size_t count);
     void (*interleave)(const uint8_t *src, uint8_t *dst, size_t n); /* de-split */
+    void (*interleave_encode)(const uint8_t *src, uint8_t *dst, size_t n); /* split */
     void (*predictor_decode)(uint8_t *p, size_t n); /* delta -> prefix sum */
     void (*predictor_encode)(uint8_t *p, size_t n); /* prefix sum -> delta */
+    uint32_t (*adler32)(const uint8_t *data, size_t n, uint32_t adler);
     /* Util-module hot kernels (src/exr_util_simd_*). `scale` folds the
      * raw-vs-normalized factor; the float->int kernels clamp then round to
      * nearest (ties to even) to match the hardware convert. */
@@ -260,8 +262,10 @@ static inline void exr_input_unlock(volatile long *lock) {
 void exr_half_to_float_scalar(const uint16_t *src, float *dst, size_t count);
 void exr_float_to_half_scalar(const float *src, uint16_t *dst, size_t count);
 void exr_interleave_scalar(const uint8_t *src, uint8_t *dst, size_t n);
+void exr_interleave_encode_scalar(const uint8_t *src, uint8_t *dst, size_t n);
 void exr_predictor_decode_scalar(uint8_t *p, size_t n);
 void exr_predictor_encode_scalar(uint8_t *p, size_t n);
+uint32_t exr_adler32_scalar(const uint8_t *data, size_t n, uint32_t adler);
 
 #if defined(__x86_64__) || defined(_M_X64) || defined(__i386__) || defined(_M_IX86)
 #define EXR_X86 1
@@ -474,10 +478,12 @@ void jph_pack_i32_to_half_scalar(uint8_t *dst, const int32_t *src, size_t n);
 void exr_half_to_float_neon(const uint16_t *src, float *dst, size_t count);
 void exr_float_to_half_neon(const float *src, uint16_t *dst, size_t count);
 void exr_interleave_neon(const uint8_t *src, uint8_t *dst, size_t n);
+void exr_interleave_encode_neon(const uint8_t *src, uint8_t *dst, size_t n);
 /* NEON predictor: prefix-sum (decode) / delta (encode), bit-identical to the
  * scalar reference. */
 void exr_predictor_decode_neon(uint8_t *p, size_t n);
 void exr_predictor_encode_neon(uint8_t *p, size_t n);
+uint32_t exr_adler32_neon(const uint8_t *data, size_t n, uint32_t adler);
 /* NEON JPH (HTJ2K) kernels (src/exr_jph_simd_neon.c), bit-identical to the
  * `_scalar` references; the NEON path is selected at compile time. */
 void jph_nlt_type3_i64_neon(int64_t *data, size_t count, int64_t bias);
@@ -1260,6 +1266,9 @@ void exr_fpnge_lookup_sse41(const exr_fpnge_table *t, const uint8_t *src,
                             size_t count, uint8_t *nb, uint8_t *blo, uint8_t *bhi);
 void exr_fpnge_lookup_avx2(const exr_fpnge_table *t, const uint8_t *src,
                            size_t count, uint8_t *nb, uint8_t *blo, uint8_t *bhi);
+#elif defined(EXR_NEON)
+void exr_fpnge_lookup_neon(const exr_fpnge_table *t, const uint8_t *src,
+                           size_t count, uint8_t *nb, uint8_t *blo, uint8_t *bhi);
 #endif
 
 /* SIMD bit-pack stage: combine consecutive code pairs into 32-bit groups so the
@@ -1275,6 +1284,10 @@ size_t exr_fpnge_pack16_sse41(const uint8_t *nb, const uint8_t *blo,
                               const uint8_t *bhi, size_t count,
                               uint32_t *combined, uint32_t *cnb);
 size_t exr_fpnge_pack16_avx2(const uint8_t *nb, const uint8_t *blo,
+                             const uint8_t *bhi, size_t count,
+                             uint32_t *combined, uint32_t *cnb);
+#elif defined(EXR_NEON)
+size_t exr_fpnge_pack16_neon(const uint8_t *nb, const uint8_t *blo,
                              const uint8_t *bhi, size_t count,
                              uint32_t *combined, uint32_t *cnb);
 #endif

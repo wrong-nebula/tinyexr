@@ -1611,6 +1611,50 @@ static void fpnge_check(void) {
         }
         free(buf); free(ns); free(ls); free(hs); free(nx); free(lx); free(hx);
     }
+#elif defined(EXR_NEON)
+    /* NEON lookup, pack16, interleave_encode, and adler32 must match scalar. */
+    {
+        size_t n = 100003, i;
+        uint8_t *buf = (uint8_t *)malloc(n);
+        uint8_t *ns = (uint8_t *)malloc(n), *ls = (uint8_t *)malloc(n),
+                *hs = (uint8_t *)malloc(n);
+        uint8_t *nx = (uint8_t *)malloc(n), *lx = (uint8_t *)malloc(n),
+                *hx = (uint8_t *)malloc(n);
+        uint32_t *cs = (uint32_t *)malloc((n / 2) * sizeof(uint32_t));
+        uint32_t *cnbs = (uint32_t *)malloc((n / 2) * sizeof(uint32_t));
+        uint32_t *cx = (uint32_t *)malloc((n / 2) * sizeof(uint32_t));
+        uint32_t *cnbx = (uint32_t *)malloc((n / 2) * sizeof(uint32_t));
+        uint64_t freqs[286];
+        exr_fpnge_table tbl;
+        unsigned rng = 42;
+        memset(freqs, 0, sizeof(freqs));
+        for (i = 0; i < n; ++i) {
+            rng = rng * 1664525u + 1013904223u;
+            buf[i] = (uint8_t)(rng >> 8);
+            freqs[buf[i]]++;
+        }
+        if (exr_fpnge_build_table(exr_default_allocator(), freqs, &tbl)) {
+            size_t nps, npx;
+            exr_fpnge_lookup_scalar(&tbl, buf, n, ns, ls, hs);
+            exr_fpnge_lookup_neon(&tbl, buf, n, nx, lx, hx);
+            CHECK(!memcmp(ns, nx, n) && !memcmp(ls, lx, n) && !memcmp(hs, hx, n),
+                  "fpnge neon lookup == scalar");
+            nps = exr_fpnge_pack16_scalar(ns, ls, hs, n, cs, cnbs);
+            npx = exr_fpnge_pack16_neon(nx, lx, hx, n, cx, cnbx);
+            CHECK(nps == npx &&
+                      !memcmp(cs, cx, nps * sizeof(uint32_t)) &&
+                      !memcmp(cnbs, cnbx, nps * sizeof(uint32_t)),
+                  "fpnge neon pack16 == scalar");
+            exr_interleave_encode_scalar(buf, ns, n);
+            exr_interleave_encode_neon(buf, nx, n);
+            CHECK(!memcmp(ns, nx, n), "interleave_encode neon == scalar");
+            CHECK(exr_adler32_scalar(buf, n, 1) == exr_adler32_neon(buf, n, 1),
+                  "adler32 neon == scalar");
+            printf("  ok: NEON fpnge lookup/pack16 + interleave_encode + adler32 match scalar\n");
+        }
+        free(buf); free(ns); free(ls); free(hs); free(nx); free(lx); free(hx);
+        free(cs); free(cnbs); free(cx); free(cnbx);
+    }
 #endif
 }
 

@@ -189,13 +189,18 @@ void exr_interleave_decode(const uint8_t *src, uint8_t *dst, size_t n) {
 
 /* Forward byte split: even-position bytes into the first half, odd into the
  * second. Inverse of exr_interleave_decode. */
-void exr_interleave_encode(const uint8_t *src, uint8_t *dst, size_t n) {
+void exr_interleave_encode_scalar(const uint8_t *src, uint8_t *dst, size_t n) {
     const uint8_t *s = src, *stop = src + n;
     uint8_t *t1 = dst, *t2 = dst + (n + 1) / 2;
     while (s < stop) {
         *t1++ = *s++;
         if (s < stop) *t2++ = *s++;
     }
+}
+
+void exr_interleave_encode(const uint8_t *src, uint8_t *dst, size_t n) {
+    exr_simd_init();
+    exr_simd.interleave_encode(src, dst, n);
 }
 
 /* Forward delta predictor: store (cur - prev + 128) per byte. Inverse of

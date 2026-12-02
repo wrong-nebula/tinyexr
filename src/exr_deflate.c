@@ -1045,7 +1045,7 @@ exr_result exr_inflate_zlib(const uint8_t *src, size_t src_size, uint8_t *dst,
  * ========================================================================= */
 
 
-uint32_t exr_adler32(const uint8_t *data, size_t n, uint32_t adler) {
+uint32_t exr_adler32_scalar(const uint8_t *data, size_t n, uint32_t adler) {
     uint32_t s1 = adler & 0xffff, s2 = (adler >> 16) & 0xffff;
     while (n) {
         size_t block = n > 5552 ? 5552 : n;
@@ -1058,6 +1058,11 @@ uint32_t exr_adler32(const uint8_t *data, size_t n, uint32_t adler) {
         s2 %= 65521;
     }
     return (s2 << 16) | s1;
+}
+
+uint32_t exr_adler32(const uint8_t *data, size_t n, uint32_t adler) {
+    exr_simd_init();
+    return exr_simd.adler32(data, n, adler);
 }
 
 /* --- bit writer (LSB-first) --- */
